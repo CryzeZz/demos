@@ -144,6 +144,21 @@ var menus=[
                 attributes:{
                     url:'cos/file2Xml.html'
                 }
+            },{
+                text:'file-to-base64',
+                attributes:{
+                    url:'base64/file2base64.html'
+                }
+            },{
+                text:'base64-to-file',
+                attributes:{
+                    url:'base64/base642file.html'
+                }
+            },{
+                text:'string-base64',
+                attributes:{
+                    url:'base64/string-base64.html'
+                }
             }
         ]
     },{

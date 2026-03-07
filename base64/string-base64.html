@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>字符串与 Base64 互转</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --secondary-color: #ed8936;
+            --success-bg: #c6f6d5;
+            --success-text: #276749;
+            --error-bg: #fed7d7;
+            --error-text: #c53030;
+            --bg-color: #f7fafc;
+            --card-bg: #ffffff;
+            --text-color: #2d3748;
+            --border-color: #cbd5e0;
+            --input-bg: #edf2f7;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .container {
+            background: var(--card-bg);
+            width: 100%;
+            max-width: 700px;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        h1 {
+            text-align: center;
+            margin: 0;
+            color: #1a202c;
+            font-size: 1.6rem;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #718096;
+            font-size: 0.85rem;
+            margin-top: 5px;
+        }
+
+        /* 输入框容器 */
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: #4a5568;
+            padding-left: 2px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 180px;
+            padding: 12px;
+            padding-right: 90px; 
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background-color: var(--input-bg);
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            resize: vertical;
+            box-sizing: border-box;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            line-height: 1.5;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.2);
+            background-color: #fff;
+        }
+
+        /* 右下角按钮组 */
+        .corner-actions {
+            position: absolute;
+            bottom: 12px;
+            right: 12px;
+            display: flex;
+            gap: 8px;
+            z-index: 10;
+        }
+
+        .mini-btn {
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid var(--border-color);
+            color: #4a5568;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            backdrop-filter: blur(4px);
+            white-space: nowrap;
+        }
+
+        .mini-btn:hover {
+            background: #fff;
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+            transform: translateY(-1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* 中间控制区 */
+        .control-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            padding: 15px 0;
+            border-top: 1px dashed var(--border-color);
+            border-bottom: 1px dashed var(--border-color);
+        }
+
+        .main-actions {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .action-btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            max-width: 200px;
+            justify-content: center;
+        }
+
+        .btn-encode {
+            background-color: var(--primary-color);
+            color: white;
+        }
+        .btn-encode:hover { background-color: #357abd; transform: translateY(-2px); box-shadow: 0 4px 6px rgba(74, 144, 226, 0.3); }
+
+        .btn-decode {
+            background-color: var(--secondary-color);
+            color: white;
+        }
+        .btn-decode:hover { background-color: #dd6b20; transform: translateY(-2px); box-shadow: 0 4px 6px rgba(237, 137, 54, 0.3); }
+
+        .options-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: #4a5568;
+            background: #f8fafc;
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* --- 关键优化：防跳动提示栏 --- */
+        .status-container {
+            /* 预留固定高度，防止内容出现时撑开页面 */
+            min-height: 44px; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .status-bar {
+            width: 100%;
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            text-align: center;
+            font-weight: 500;
+            
+            /* 动画属性 */
+            opacity: 0;
+            transform: translateY(5px);
+            transition: opacity 0.3s ease, transform 0.3s ease, background-color 0.3s ease, color 0.3s ease;
+            pointer-events: none; /* 隐藏时不阻挡点击 */
+        }
+
+        /* 激活状态 */
+        .status-bar.visible {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+
+        .status-bar.success {
+            background-color: var(--success-bg);
+            color: var(--success-text);
+        }
+
+        .status-bar.error {
+            background-color: var(--error-bg);
+            color: var(--error-text);
+        }
+
+        .copy-feedback {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2d3748;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 1000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .copy-feedback.show { opacity: 1; }
+
+        @media (max-width: 500px) {
+            .main-actions { flex-direction: column; }
+            .action-btn { width: 100%; max-width: none; }
+            textarea { padding-right: 12px; padding-bottom: 40px; }
+            .corner-actions {
+                bottom: auto;
+                top: 10px;
+                right: 10px;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div>
+        <h1>字符串 ⇄ Base64 互转</h1>
+        <div class="subtitle">支持中文、Emoji 及特殊字符的无损转换</div>
+    </div>
+
+    <!-- 上部：普通文本 -->
+    <div class="input-wrapper">
+        <label for="inputText">普通文本 (String)</label>
+        <textarea id="inputText" placeholder="在此输入需要编码的文本..."></textarea>
+        <div class="corner-actions">
+            <button class="mini-btn" onclick="copyToClipboard('inputText')">📋 复制</button>
+            <button class="mini-btn" onclick="clearField('inputText')">🗑️ 清空</button>
+        </div>
+    </div>
+
+    <!-- 中部：控制按钮 -->
+    <div class="control-section">
+        <div class="main-actions">
+            <button class="action-btn btn-encode" onclick="encodeText()">
+                <span>⬇️</span> 编码
+            </button>
+            <button class="action-btn btn-decode" onclick="decodeText()">
+                <span>⬆️</span> 解码
+            </button>
+        </div>
+        
+        <div class="options-row">
+            <input type="checkbox" id="urlSafeCheck">
+            <label for="urlSafeCheck" style="margin:0; cursor:pointer; font-weight:normal;">URL Safe 模式</label>
+        </div>
+
+        <!-- 防跳动提示区 -->
+        <div class="status-container">
+            <div id="statusBar" class="status-bar"></div>
+        </div>
+    </div>
+
+    <!-- 下部：Base64 -->
+    <div class="input-wrapper">
+        <label for="outputBase64">Base64 字符串</label>
+        <textarea id="outputBase64" placeholder="在此输入需要解码的 Base64..."></textarea>
+        <div class="corner-actions">
+            <button class="mini-btn" onclick="copyToClipboard('outputBase64')">📋 复制</button>
+            <button class="mini-btn" onclick="clearField('outputBase64')">🗑️ 清空</button>
+        </div>
+    </div>
+</div>
+
+<div id="copyFeedback" class="copy-feedback">已复制到剪贴板!</div>
+
+<script>
+    const inputText = document.getElementById('inputText');
+    const outputBase64 = document.getElementById('outputBase64');
+    const statusBar = document.getElementById('statusBar');
+    const urlSafeCheck = document.getElementById('urlSafeCheck');
+    const copyFeedback = document.getElementById('copyFeedback');
+
+    // 工具函数：UTF-8 编码转换
+    function strToUtf8Bytes(str) {
+        const encoder = new TextEncoder();
+        return encoder.encode(str);
+    }
+
+    function utf8BytesToStr(bytes) {
+        const decoder = new TextDecoder();
+        return decoder.decode(bytes);
+    }
+
+    // 显示状态 (优化版：无跳动)
+    function showStatus(msg, type) {
+        // 设置内容
+        statusBar.textContent = msg;
+        
+        // 移除旧类
+        statusBar.classList.remove('visible', 'success', 'error');
+        
+        // 强制重绘 (可选，确保动画重新触发)
+        void statusBar.offsetWidth;
+
+        // 添加新类
+        statusBar.classList.add(type); // 'success' or 'error'
+        
+        // 稍微延迟添加 visible 以触发 transition
+        requestAnimationFrame(() => {
+            statusBar.classList.add('visible');
+        });
+
+        // 成功消息自动消失
+        if (type === 'success') {
+            setTimeout(() => {
+                statusBar.classList.remove('visible');
+                // 注意：我们不删除 success/error 类，只是隐藏，保持占位
+            }, 3000);
+        }
+    }
+
+    // 编码：Text -> Base64
+    function encodeText() {
+        const text = inputText.value;
+        if (!text) {
+            showStatus('请输入要编码的文本', 'error');
+            return;
+        }
+
+        try {
+            const bytes = strToUtf8Bytes(text);
+            let binary = '';
+            const len = bytes.byteLength;
+            for (let i = 0; i < len; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            let base64 = btoa(binary);
+
+            if (urlSafeCheck.checked) {
+                base64 = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            }
+
+            outputBase64.value = base64;
+            showStatus('编码成功!', 'success');
+        } catch (e) {
+            showStatus('编码失败: ' + e.message, 'error');
+        }
+    }
+
+    // 解码：Base64 -> Text
+    function decodeText() {
+        let base64 = outputBase64.value.trim();
+        if (!base64) {
+            showStatus('请输入要解码的 Base64 字符串', 'error');
+            return;
+        }
+
+        try {
+            if (urlSafeCheck.checked || base64.includes('-') || base64.includes('_')) {
+                base64 = base64.replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4) {
+                    base64 += '=';
+                }
+            }
+
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            const text = utf8BytesToStr(bytes);
+            inputText.value = text;
+            showStatus('解码成功!', 'success');
+        } catch (e) {
+            showStatus('解码失败：无效的 Base64 格式', 'error');
+        }
+    }
+
+    // 辅助功能
+    function clearField(id) {
+        document.getElementById(id).value = '';
+        // 清空时不隐藏状态栏，或者你可以选择隐藏
+        // statusBar.classList.remove('visible'); 
+    }
+
+    function copyToClipboard(elementId) {
+        const el = document.getElementById(elementId);
+        if (!el.value) return;
+        
+        el.select();
+        el.setSelectionRange(0, 99999);
+        
+        navigator.clipboard.writeText(el.value).then(() => {
+            showCopyFeedback();
+        }).catch(err => {
+            document.execCommand('copy');
+            showCopyFeedback();
+        });
+    }
+
+    function showCopyFeedback() {
+        copyFeedback.classList.add('show');
+        setTimeout(() => {
+            copyFeedback.classList.remove('show');
+        }, 2000);
+    }
+
+    // 输入时自动清除错误提示 (改善体验)
+    const clearErrorOnInput = () => {
+        if (statusBar.classList.contains('error')) {
+            statusBar.classList.remove('visible');
+        }
+    };
+
+    inputText.addEventListener('input', clearErrorOnInput);
+    outputBase64.addEventListener('input', clearErrorOnInput);
+</script>
+
+</body>
+</html>

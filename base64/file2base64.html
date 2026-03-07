@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件转 Base64 </title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --border-color: #cbd5e0;
+            --bg-color: #f7fafc;
+            --text-color: #2d3748;
+            --success-color: #48bb78;
+        }
+
+        /* 关键修改：确保 html 和 body 高度均为 100% */
+        html, body {
+            height: 100%;
+            margin: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            /* align-items: center 会导致内容超出时滚动行为异常，若内容多建议改为 flex-start 或去掉，
+               但为了保持居中效果且允许滚动，这里保留 center，配合 height: 100% 使用。
+               如果内容超高，body 会撑开，flex 容器会自然延伸。
+            */
+            align-items: center; 
+            padding: 20px;
+            box-sizing: border-box; /* 防止 padding 导致超出 */
+        }
+
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+            /* 确保容器在内容多时能撑开 */
+            flex-shrink: 0; 
+        }
+
+        h1 {
+            margin-top: 0;
+            font-size: 1.5rem;
+            color: #1a202c;
+        }
+
+        /* 拖拽区域样式 */
+        .drop-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            padding: 3rem 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background-color: #fff;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        .drop-zone:hover, .drop-zone.drag-over {
+            border-color: var(--primary-color);
+            background-color: #ebf8ff;
+        }
+
+        .drop-zone p {
+            margin: 0;
+            color: #718096;
+            pointer-events: none;
+        }
+
+        .drop-zone .icon {
+            font-size: 3rem;
+            color: var(--primary-color);
+            margin-bottom: 10px;
+            display: block;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* 结果显示区域 */
+        .result-area {
+            margin-top: 20px;
+            text-align: left;
+            display: none;
+            background: #fff;
+            padding: 15px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+        }
+
+        .result-area.active {
+            display: block;
+        }
+
+        .file-info {
+            font-size: 0.9rem;
+            color: #4a5568;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            resize: vertical;
+            font-family: monospace;
+            font-size: 0.85rem;
+            box-sizing: border-box;
+            word-break: break-all;
+            background-color: #fafafa;
+        }
+
+        /* 控制栏样式 */
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            font-size: 0.9rem;
+            color: #2d3748;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .checkbox-wrapper input {
+            margin-right: 8px;
+            cursor: pointer;
+            width: 16px;
+            height: 16px;
+        }
+
+        .btn-copy {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn-copy:hover {
+            background-color: #357abd;
+        }
+
+        .btn-copy.copied {
+            background-color: var(--success-color);
+        }
+
+        .loading {
+            display: none;
+            margin-top: 10px;
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+        
+        .error-msg {
+            color: #e53e3e;
+            margin-top: 10px;
+            font-size: 0.9rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>文件转 Base64</h1>
+    
+    <!-- 拖拽/点击区域 -->
+    <div class="drop-zone" id="dropZone">
+        <span class="icon">📄</span>
+        <p>点击选择单个文件 或 拖入一个文件</p>
+        <input type="file" id="fileInput">
+    </div>
+
+    <div class="loading" id="loadingText">正在转换中...</div>
+    <div class="error-msg" id="errorMsg"></div>
+
+    <!-- 结果展示区域 -->
+    <div class="result-area" id="resultArea">
+        <div class="file-info">
+            <span id="fileName">filename.txt</span>
+            <span id="fileSize" style="font-size: 0.8em; color: #718096;"></span>
+        </div>
+        
+        <textarea id="base64Output" readonly placeholder="Base64 字符串将显示在这里..."></textarea>
+        
+        <div class="controls">
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="prefixToggle" checked>
+                包含 Data URL 前缀 (data:...)
+            </label>
+            <button class="btn-copy" id="copyBtn">复制字符串</button>
+        </div>
+        <div style="font-size: 0.75rem; color: #718096; margin-top: 5px;">
+            <span id="formatHint">当前格式：完整 Data URL (可直接用于 img src)</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const resultArea = document.getElementById('resultArea');
+    const base64Output = document.getElementById('base64Output');
+    const fileNameDisplay = document.getElementById('fileName');
+    const fileSizeDisplay = document.getElementById('fileSize');
+    const copyBtn = document.getElementById('copyBtn');
+    const loadingText = document.getElementById('loadingText');
+    const errorMsg = document.getElementById('errorMsg');
+    const prefixToggle = document.getElementById('prefixToggle');
+    const formatHint = document.getElementById('formatHint');
+
+    // 全局变量存储原始结果，以便切换选项时使用
+    let currentRawBase64 = ""; 
+    let currentMimeType = "";
+
+    // 1. 处理点击选择
+    dropZone.addEventListener('click', () => {
+        fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+            handleFile(e.target.files[0]);
+        }
+        fileInput.value = ''; 
+    });
+
+    // 2. 处理拖拽事件
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => {
+            dropZone.classList.add('drag-over');
+            errorMsg.style.display = 'none';
+        }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => {
+            dropZone.classList.remove('drag-over');
+        }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+
+        if (files.length === 0) return;
+
+        if (files.length > 1) {
+            showError("仅支持一次拖入一个文件，请重试。");
+            return;
+        }
+
+        handleFile(files[0]);
+    });
+
+    // 3. 核心转换逻辑
+    function handleFile(file) {
+        resultArea.classList.remove('active');
+        errorMsg.style.display = 'none';
+        loadingText.style.display = 'block';
+        
+        fileNameDisplay.textContent = file.name;
+        fileSizeDisplay.textContent = formatSize(file.size);
+        currentMimeType = file.type || 'application/octet-stream';
+
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+            const fullDataUrl = e.target.result;
+            
+            // 提取纯 Base64 部分 (去掉 data:...;base64,)
+            const commaIndex = fullDataUrl.indexOf(',');
+            if (commaIndex !== -1) {
+                currentRawBase64 = fullDataUrl.substring(commaIndex + 1);
+            } else {
+                // 理论上 FileReader 读出来都有前缀，以防万一
+                currentRawBase64 = fullDataUrl;
+            }
+
+            setTimeout(() => {
+                loadingText.style.display = 'none';
+                
+                // 根据复选框状态决定显示什么
+                updateOutputDisplay();
+                
+                resultArea.classList.add('active');
+                resultArea.scrollIntoView({ behavior: 'smooth' });
+            }, 100);
+        };
+
+        reader.onerror = function() {
+            loadingText.style.display = 'none';
+            showError("文件读取失败，请检查文件权限或重试。");
+        };
+
+        reader.readAsDataURL(file);
+    }
+
+    // 4. 监听复选框变化，实时更新文本框
+    prefixToggle.addEventListener('change', () => {
+        if (currentRawBase64) {
+            updateOutputDisplay();
+        }
+    });
+
+    function updateOutputDisplay() {
+        const includePrefix = prefixToggle.checked;
+        
+        if (includePrefix) {
+            base64Output.value = `data:${currentMimeType};base64,${currentRawBase64}`;
+            formatHint.textContent = "当前格式：完整 Data URL (可直接用于 img src / CSS)";
+        } else {
+            base64Output.value = currentRawBase64;
+            formatHint.textContent = "当前格式：纯 Base64 字符串 (适用于 API / 数据库)";
+        }
+        
+        // 重置复制按钮状态
+        resetCopyBtn();
+    }
+
+    // 5. 复制功能
+    copyBtn.addEventListener('click', () => {
+        if (!base64Output.value) return;
+
+        base64Output.select();
+        base64Output.setSelectionRange(0, 9999999);
+
+        navigator.clipboard.writeText(base64Output.value).then(() => {
+            const originalText = copyBtn.textContent;
+            copyBtn.textContent = "已复制!";
+            copyBtn.classList.add('copied');
+            
+            setTimeout(() => {
+                resetCopyBtn();
+            }, 2000);
+        }).catch(err => {
+            console.error('复制失败:', err);
+            alert('复制失败，请手动选择复制。');
+        });
+    });
+
+    function resetCopyBtn() {
+        copyBtn.textContent = "复制字符串";
+        copyBtn.classList.remove('copied');
+    }
+
+    function showError(msg) {
+        loadingText.style.display = 'none';
+        errorMsg.textContent = msg;
+        errorMsg.style.display = 'block';
+        resultArea.classList.remove('active');
+    }
+
+    function formatSize(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+</script>
+
+</body>
+</html>

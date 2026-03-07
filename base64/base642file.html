@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base64 转文件</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --success-color: #48bb78;
+            --preview-color: #ed8936;
+            --preview-disabled-color: #a0aec0;
+            --error-color: #f56565;
+            --warning-color: #dd6b20;
+            --info-color: #2c5282;
+            --border-color: #cbd5e0;
+            --bg-color: #f7fafc;
+            --text-color: #2d3748;
+            --preview-bg: #edf2f7;
+            --header-bg: #e2e8f0;
+        }
+
+        html, body { height: 100%; margin: 0; overflow-x: hidden; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px 20px;
+            box-sizing: border-box;
+        }
+
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+            z-index: 1; /* 确保在普通层级 */
+        }
+
+        h1 { margin-top: 0; font-size: 1.5rem; color: #1a202c; margin-bottom: 1.5rem; }
+
+        .input-group { margin-bottom: 1.5rem; text-align: left; }
+        label { display: block; margin-bottom: 0.5rem; font-weight: 600; color: #4a5568; }
+        
+        textarea {
+            width: 100%; height: 150px; padding: 10px; border: 1px solid var(--border-color);
+            border-radius: 6px; resize: vertical; font-family: monospace; font-size: 0.85rem;
+            box-sizing: border-box; word-break: break-all;
+        }
+        textarea:focus { outline: 2px solid var(--primary-color); border-color: transparent; }
+
+        input[type="text"] {
+            width: 100%; padding: 10px; border: 1px solid var(--border-color);
+            border-radius: 6px; font-size: 1rem; box-sizing: border-box;
+        }
+        input[type="text"]:focus { outline: 2px solid var(--primary-color); border-color: transparent; }
+
+        .btn {
+            background-color: var(--primary-color); color: white; border: none;
+            padding: 12px 24px; border-radius: 6px; cursor: pointer; font-size: 1rem;
+            font-weight: 600; width: 100%; transition: background 0.2s; margin-top: 10px;
+        }
+        .btn:hover { background-color: #357abd; }
+        .btn:disabled { background-color: #a0aec0; cursor: not-allowed; opacity: 0.7; }
+
+        .result-section {
+            margin-top: 25px; padding-top: 25px; border-top: 1px solid var(--border-color);
+            display: none; animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .file-info-badge {
+            display: inline-block; background: #ebf8ff; color: #2b6cb0;
+            padding: 6px 12px; border-radius: 20px; font-size: 0.9rem; margin-bottom: 15px; font-weight: 600;
+        }
+
+        .action-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+        
+        .btn-download { background-color: var(--success-color); flex: 1; min-width: 140px; }
+        .btn-download:hover { background-color: #38a169; }
+
+        .btn-preview { background-color: var(--preview-color); flex: 1; min-width: 140px; }
+        .btn-preview:hover { background-color: #dd6b20; }
+        
+        .btn-preview.disabled {
+            background-color: var(--preview-disabled-color);
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        /* 预览容器样式 */
+        .preview-container {
+            margin-top: 20px; 
+            border: 1px solid var(--border-color); 
+            border-radius: 8px;
+            background: var(--preview-bg); 
+            overflow: hidden; 
+            display: none;
+            flex-direction: column;
+            position: relative;
+            z-index: 100;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* 最大化状态样式 */
+        .preview-container.maximized {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            border-radius: 0;
+            z-index: 9999;
+            box-shadow: none;
+        }
+
+        .preview-header {
+            background: var(--header-bg); 
+            padding: 10px 15px; 
+            font-size: 0.9rem; 
+            font-weight: bold;
+            color: #4a5568; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .icon-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1.2rem;
+            color: #4a5568;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: background 0.2s, color 0.2s;
+            line-height: 1;
+        }
+        .icon-btn:hover { background: rgba(0,0,0,0.1); color: #1a202c; }
+        .icon-btn.close { color: #e53e3e; }
+        .icon-btn.close:hover { background: #fed7d7; }
+
+        .preview-content {
+            width: 100%; 
+            flex: 1; /* 占据剩余空间 */
+            min-height: 300px; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            position: relative;
+            overflow: auto; /* 允许滚动 */
+        }
+
+        /* 最大化时的内容区优化 */
+        .preview-container.maximized .preview-content {
+            height: calc(100vh - 50px); /* 减去头部高度 */
+            min-height: auto;
+        }
+
+        .preview-content.media-bg { background: #000; }
+        .preview-content.text-bg { background: #fff; }
+
+        .preview-content iframe { width: 100%; height: 100%; border: none; }
+        .preview-content img { max-width: 100%; max-height: 100%; object-fit: contain; outline: none; display: block; }
+        .preview-content audio { width: 90%; margin: 20px 0; }
+        
+        .preview-content.text-mode { align-items: flex-start; justify-content: flex-start; }
+        .preview-content pre {
+            text-align:left; padding:20px; width:100%; min-height: 100%; 
+            box-sizing:border-box; font-family:monospace; font-size:14px; 
+            white-space:pre-wrap; word-wrap:break-word; margin:0;
+        }
+
+        .status-msg { margin-top: 15px; padding: 10px; border-radius: 6px; display: none; font-size: 0.9rem; }
+        .status-msg.error { background-color: #fed7d7; color: #c53030; }
+        .status-msg.success { background-color: #c6f6d5; color: #276749; }
+        .status-msg.warning { background-color: #feebc8; color: #c05621; }
+        .status-msg.info { background-color: #bee3f8; color: #2c5282; }
+        
+        .helper-text { font-size: 0.8rem; color: #718096; margin-top: 5px; }
+        .file-upload-hint {
+            margin-top: 10px; font-size: 0.85rem; color: #4a5568; background: #edf2f7;
+            padding: 8px; border-radius: 4px; cursor: pointer; border: 1px dashed #cbd5e0;
+        }
+        .file-upload-hint:hover { background: #e2e8f0; }
+        #fileInputForText { display: none; }
+
+        /* 遮罩层 (可选，用于强调最大化) */
+        .fullscreen-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 9998;
+            display: none;
+            backdrop-filter: blur(2px);
+        }
+        .fullscreen-overlay.active { display: block; }
+    </style>
+</head>
+<body>
+
+
+<div class="container">
+    <h1>Base64 转文件 (支持全屏预览)</h1>
+
+    <div class="input-group">
+        <label for="base64Input">Base64 字符串</label>
+        <textarea id="base64Input" placeholder="在此粘贴 Base64 字符串..."></textarea>
+        <div class="file-upload-hint" onclick="document.getElementById('fileInputForText').click()">
+            📄 或者点击此处上传包含 Base64 的文本文件
+        </div>
+        <input type="file" id="fileInputForText" accept=".txt,.base64">
+    </div>
+
+    <div class="input-group">
+        <label for="fileNameInput">文件名 (含后缀)</label>
+        <input type="text" id="fileNameInput" placeholder="例如：my-video.mp4 或 doc.pdf">
+        <div class="helper-text">
+            💡 <strong>提示</strong>：如果您输入了文件名，系统将<strong>优先使用您输入的后缀</strong>来判断是否支持预览。
+        </div>
+    </div>
+
+    <button class="btn" id="convertBtn">转换并生成操作</button>
+    <div id="statusMsg" class="status-msg"></div>
+
+    <div class="result-section" id="resultSection">
+        <div class="file-info-badge" id="resultFileName">filename.ext</div>
+        
+        <div class="action-buttons">
+            <button class="btn btn-download" id="downloadBtn">⬇️ 下载文件</button>
+            <button class="btn btn-preview" id="previewBtn">👁️ 在线预览</button>
+        </div>
+
+        <div class="preview-container" id="previewContainer">
+            <div class="preview-header">
+                <span id="previewTitle">文件预览</span>
+                <div class="header-controls">
+                    <!-- 最大化/恢复按钮 -->
+                    <button class="icon-btn" id="toggleMaxBtn" title="最大化">⛶</button>
+                    <!-- 关闭按钮 -->
+                    <button class="icon-btn close" id="closePreview" title="关闭预览">&times;</button>
+                </div>
+            </div>
+            <div class="preview-content" id="previewContent">
+                <!-- 动态内容 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const base64Input = document.getElementById('base64Input');
+    const fileNameInput = document.getElementById('fileNameInput');
+    const convertBtn = document.getElementById('convertBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const fileInputForText = document.getElementById('fileInputForText');
+    
+    const resultSection = document.getElementById('resultSection');
+    const resultFileName = document.getElementById('resultFileName');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const previewBtn = document.getElementById('previewBtn');
+    
+    const previewContainer = document.getElementById('previewContainer');
+    const previewContent = document.getElementById('previewContent');
+    const previewTitle = document.getElementById('previewTitle');
+    const closePreview = document.getElementById('closePreview');
+    const toggleMaxBtn = document.getElementById('toggleMaxBtn');
+
+    let currentBlob = null;
+    let currentFileType = ''; 
+    let currentFileName = '';
+    let currentObjectUrl = null;
+    let isMaximized = false;
+
+    const SUPPORTED_PREVIEW_TYPES = [
+        'pdf', 'txt', 'json', 'md', 'xml', 'html', 'csv', 
+        'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp',
+        'mp3', 'wav', 'ogg', 'flac'
+    ];
+
+    const UNSUPPORTED_VIDEO_TYPES = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'm4v'];
+    const UNSUPPORTED_ARCHIVE_TYPES = ['zip', 'rar', '7z', 'tar', 'gz'];
+    const UNSUPPORTED_EXEC_TYPES = ['exe', 'msi', 'app', 'sh'];
+
+    // 1. 文件上传
+    fileInputForText.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            base64Input.value = event.target.result.trim();
+            showStatus('文本文件内容已加载', 'success');
+        };
+        reader.readAsText(file);
+        fileInputForText.value = '';
+    });
+
+    // 2. 主转换逻辑
+    convertBtn.addEventListener('click', () => {
+        hideStatus();
+        resultSection.style.display = 'none';
+        closePreviewFunc(); // 关闭旧的预览
+        
+        const base64Str = base64Input.value.trim();
+        let fileName = fileNameInput.value.trim();
+
+        if (!base64Str) { showStatus('请输入 Base64 字符串', 'error'); return; }
+
+        const cleanBase64 = removeDataUrlPrefix(base64Str);
+        if (!isValidBase64(cleanBase64)) { showStatus('无效的 Base64 格式', 'error'); return; }
+
+        let finalExt = '';
+        if (fileName && fileName.includes('.')) {
+            finalExt = fileName.split('.').pop().toLowerCase();
+        } else {
+            if (!fileName) fileName = `file_${new Date().getTime()}`;
+            finalExt = guessExtension(cleanBase64, base64Str);
+            fileName += '.' + finalExt;
+        }
+
+        try {
+            const byteCharacters = atob(cleanBase64);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) byteNumbers[i] = byteCharacters.charCodeAt(i);
+            const byteArray = new Uint8Array(byteNumbers);
+            
+            const mimeType = getMimeTypeFromExtension(finalExt);
+            currentBlob = new Blob([byteArray], { type: mimeType });
+            currentFileType = finalExt;
+            currentFileName = fileName;
+
+            resultFileName.textContent = fileName;
+            resultSection.style.display = 'block';
+            
+            downloadBtn.onclick = () => {
+                const url = URL.createObjectURL(currentBlob);
+                const a = document.createElement('a');
+                a.href = url; a.download = fileName;
+                document.body.appendChild(a); a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 100);
+            };
+
+            const lowerExt = finalExt.toLowerCase();
+            const isSupported = SUPPORTED_PREVIEW_TYPES.includes(lowerExt);
+
+            previewBtn.className = 'btn btn-preview';
+            previewBtn.onclick = null;
+
+            if (isSupported) {
+                previewBtn.disabled = false;
+                previewBtn.textContent = '👁️ 在线预览';
+                previewBtn.onclick = () => showPreview(fileName, mimeType, lowerExt);
+                showStatus('转换成功！支持在线预览。', 'success');
+            } else {
+                previewBtn.disabled = true;
+                previewBtn.classList.add('disabled');
+                previewBtn.textContent = '👁️ 在线预览 (暂不支持)';
+                
+                let tip = `文件类型 (.${lowerExt}) 暂不支持在线预览。`;
+                if (UNSUPPORTED_VIDEO_TYPES.includes(lowerExt)) tip += " 视频请下载后用本地播放器观看。";
+                else if (UNSUPPORTED_ARCHIVE_TYPES.includes(lowerExt)) tip += " 压缩包请下载使用解压软件。";
+                else if (UNSUPPORTED_EXEC_TYPES.includes(lowerExt)) tip += " 可执行文件出于安全考虑不支持预览。";
+                showStatus(tip, UNSUPPORTED_EXEC_TYPES.includes(lowerExt) ? 'error' : 'info');
+            }
+
+        } catch (err) {
+            showStatus('转换失败：' + err.message, 'error');
+        }
+    });
+
+    // 3. 预览逻辑
+    function showPreview(fileName, mimeType, ext) {
+        previewContainer.style.display = 'flex';
+        previewContent.innerHTML = '';
+        previewTitle.textContent = `预览: ${fileName}`;
+        
+        if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+        currentObjectUrl = URL.createObjectURL(currentBlob);
+        previewContent.className = 'preview-content';
+
+        if (['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp'].includes(ext)) {
+            previewContent.classList.add('media-bg');
+            const img = document.createElement('img');
+            img.src = currentObjectUrl;
+            previewContent.appendChild(img);
+        } 
+        else if (['mp3', 'wav', 'ogg', 'flac'].includes(ext)) {
+            previewContent.classList.add('media-bg');
+            const audio = document.createElement('audio');
+            audio.controls = true;
+            audio.style.width = '90%';
+            audio.style.margin = '40px 0';
+            const source = document.createElement('source');
+            source.src = currentObjectUrl;
+            source.type = mimeType;
+            audio.appendChild(source);
+            previewContent.appendChild(audio);
+        }
+        else if (ext === 'pdf') {
+            previewContent.classList.add('text-bg');
+            const iframe = document.createElement('iframe');
+            iframe.src = currentObjectUrl + "";
+            previewContent.appendChild(iframe);
+        }
+        else if (['txt', 'json', 'md', 'xml', 'html', 'csv'].includes(ext)) {
+            previewContent.classList.add('text-bg', 'text-mode');
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const pre = document.createElement('pre');
+                pre.textContent = e.target.result;
+                previewContent.appendChild(pre);
+            };
+            reader.readAsText(currentBlob);
+        }
+
+        // 重置最大化状态
+        if (isMaximized) toggleMaximize(); 
+        previewContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // 4. 最大化/恢复逻辑
+    function toggleMaximize() {
+        isMaximized = !isMaximized;
+        
+        if (isMaximized) {
+            previewContainer.classList.add('maximized');
+            
+            toggleMaxBtn.textContent = '❐'; // 恢复图标
+            toggleMaxBtn.title = '缩小';
+            document.body.style.overflow = 'hidden'; // 禁止背景滚动
+        } else {
+            previewContainer.classList.remove('maximized');
+            
+            toggleMaxBtn.textContent = '⛶'; // 最大化图标
+            toggleMaxBtn.title = '最大化';
+            document.body.style.overflow = ''; // 恢复滚动
+        }
+    }
+
+    toggleMaxBtn.addEventListener('click', toggleMaximize);
+
+
+    // 监听 Esc 键退出最大化
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isMaximized) {
+            toggleMaximize();
+        }
+    });
+
+    // 5. 关闭逻辑
+    function closePreviewFunc() {
+        if (isMaximized) toggleMaximize(); // 先恢复
+        previewContainer.style.display = 'none';
+        previewContent.innerHTML = '';
+        if (currentObjectUrl) {
+            URL.revokeObjectURL(currentObjectUrl);
+            currentObjectUrl = null;
+        }
+    }
+
+    closePreview.addEventListener('click', closePreviewFunc);
+
+    // --- 辅助函数 ---
+    function removeDataUrlPrefix(str) {
+        const commaIndex = str.indexOf(',');
+        if (commaIndex !== -1 && str.startsWith('data:')) return str.substring(commaIndex + 1);
+        return str;
+    }
+    function isValidBase64(str) {
+        if (str.length % 4 !== 0) return false;
+        try { window.atob(str); return true; } catch (e) { return false; }
+    }
+    function guessExtension(base64Clean, originalStr) {
+        if (originalStr.startsWith('data:')) {
+            const mimeMatch = originalStr.match(/^data:(.+?);base64,/);
+            if (mimeMatch) {
+                const mime = mimeMatch[1].split(';')[0];
+                if (mime.includes('png')) return 'png';
+                if (mime.includes('jpeg')) return 'jpg';
+                if (mime.includes('pdf')) return 'pdf';
+                if (mime.includes('text/plain')) return 'txt';
+                if (mime.includes('json')) return 'json';
+                if (mime.includes('video')) return 'mp4';
+                if (mime.includes('audio')) return 'mp3';
+            }
+        }
+        try {
+            const headerLen = Math.min(16, base64Clean.length);
+            const headerBytes = window.atob(base64Clean.substring(0, headerLen));
+            const firstBytes = [];
+            for(let i=0; i<headerBytes.length; i++) firstBytes.push(headerBytes.charCodeAt(i));
+            if (firstBytes[0] === 0x89 && firstBytes[1] === 0x50) return 'png';
+            if (firstBytes[0] === 0xFF && firstBytes[1] === 0xD8) return 'jpg';
+            if (firstBytes[0] === 0x25 && firstBytes[1] === 0x50) return 'pdf';
+            if (firstBytes[0] === 0x7B) return 'json';
+            if (firstBytes[0] === 0x4D && firstBytes[1] === 0x5A) return 'exe';
+        } catch (e) {}
+        return 'bin';
+    }
+    function getMimeTypeFromExtension(ext) {
+        const map = {
+            'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'gif': 'image/gif',
+            'svg': 'image/svg+xml', 'webp': 'image/webp', 'bmp': 'image/bmp',
+            'pdf': 'application/pdf',
+            'txt': 'text/plain', 'json': 'application/json', 'md': 'text/markdown', 'html': 'text/html', 'xml': 'text/xml', 'csv': 'text/csv',
+            'mp3': 'audio/mpeg', 'wav': 'audio/wav', 'ogg': 'audio/ogg', 'flac': 'audio/flac',
+            'mp4': 'video/mp4', 'webm': 'video/webm', 'mov': 'video/quicktime',
+            'zip': 'application/zip', 'exe': 'application/x-msdownload'
+        };
+        return map[ext.toLowerCase()] || 'application/octet-stream';
+    }
+    function showStatus(msg, type) {
+        statusMsg.innerHTML = msg;
+        statusMsg.className = 'status-msg ' + type;
+    }
+    function hideStatus() {
+        statusMsg.className = 'status-msg';
+        statusMsg.style.display = 'none';
+    }
+</script>
+
+</body>
+</html>

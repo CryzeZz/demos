@@ -355,14 +355,37 @@
         resetCopyBtn();
     }
 
-    // 5. 复制功能
-    copyBtn.addEventListener('click', () => {
+    // 5. 复制功能（兼容 HTTP/HTTPS）
+    copyBtn.addEventListener('click', async () => {
         if (!base64Output.value) return;
 
-        base64Output.select();
-        base64Output.setSelectionRange(0, 9999999);
+        const textToCopy = base64Output.value;
+        let copySuccess = false;
 
-        navigator.clipboard.writeText(base64Output.value).then(() => {
+        // 方案 1: 优先尝试 Clipboard API (HTTPS 环境)
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+                await navigator.clipboard.writeText(textToCopy);
+                copySuccess = true;
+            } catch (err) {
+                console.warn('Clipboard API 失败，降级到 execCommand:', err);
+            }
+        }
+
+        // 方案 2: 降级到 document.execCommand (HTTP 环境兼容)
+        if (!copySuccess) {
+            try {
+                base64Output.select();
+                base64Output.setSelectionRange(0, 99999999999);
+                const successful = document.execCommand('copy');
+                copySuccess = successful;
+            } catch (err) {
+                console.error('execCommand 也失败:', err);
+            }
+        }
+
+        // 更新按钮状态
+        if (copySuccess) {
             const originalText = copyBtn.textContent;
             copyBtn.textContent = "已复制!";
             copyBtn.classList.add('copied');
@@ -370,10 +393,9 @@
             setTimeout(() => {
                 resetCopyBtn();
             }, 2000);
-        }).catch(err => {
-            console.error('复制失败:', err);
-            alert('复制失败，请手动选择复制。');
-        });
+        } else {
+            alert('复制失败，请手动选择文本后按 Ctrl+C 复制。');
+        }
     });
 
     function resetCopyBtn() {

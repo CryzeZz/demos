@@ -425,15 +425,40 @@
         const el = document.getElementById(elementId);
         if (!el.value) return;
         
+        // 选中文本
         el.select();
         el.setSelectionRange(0, 99999);
         
-        navigator.clipboard.writeText(el.value).then(() => {
-            showCopyFeedback();
-        }).catch(err => {
-            document.execCommand('copy');
-            showCopyFeedback();
-        });
+        let copySuccess = false;
+        
+        // 方案 1: 优先尝试 Clipboard API (HTTPS/localhost 环境)
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(el.value).then(() => {
+                copySuccess = true;
+                showCopyFeedback();
+            }).catch(err => {
+                console.warn('Clipboard API 失败，降级到 execCommand:', err);
+                fallbackCopy();
+            });
+        } else {
+            // 方案 2: 直接降级 (HTTP 环境)
+            fallbackCopy();
+        }
+        
+        // 降级方案：document.execCommand
+        function fallbackCopy() {
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showCopyFeedback();
+                } else {
+                    showStatus('复制失败，请手动复制', 'error');
+                }
+            } catch (err) {
+                console.error('execCommand 失败:', err);
+                showStatus('复制失败，请手动复制', 'error');
+            }
+        }
     }
 
     function showCopyFeedback() {

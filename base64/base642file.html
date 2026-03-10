@@ -527,6 +527,7 @@
     function showStatus(msg, type) {
         statusMsg.innerHTML = msg;
         statusMsg.className = 'status-msg ' + type;
+        statusMsg.style.display = 'block';
     }
     function hideStatus() {
         statusMsg.className = 'status-msg';

@@ -159,6 +159,11 @@ var menus=[
                 attributes:{
                     url:'base64/string-base64.html'
                 }
+            },{
+                text:'pdf2image',
+                attributes:{
+                    url:'pdf/pdf2image.html'
+                }
             }
         ]
     },{

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF to Image Converter</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #2c3e50;
+        }
+
+        /* 控制面板 */
+        .controls {
+            width: 90%;
+            max-width: 600px;
+            background-color: #fff;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: end;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            min-width: 150px;
+        }
+
+        label {
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        input[type="number"], select {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        #redrawButton {
+            padding: 8px 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            height: fit-content;
+        }
+
+        #redrawButton:hover {
+            background-color: #2980b9;
+        }
+
+        /* 文件输入区域 */
+        .drop-area {
+            border: 2px dashed #3498db;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 600px;
+            padding: 40px;
+            text-align: center;
+            background-color: #ecf0f1;
+            margin-bottom: 20px;
+            transition: background-color 0.3s ease;
+        }
+
+        .drop-area.highlight {
+            background-color: #d6eaf8;
+            border-color: #1abc9c;
+        }
+
+        .file-input-label {
+            cursor: pointer;
+            color: #3498db;
+            font-weight: bold;
+        }
+
+        .file-input-label:hover {
+            text-decoration: underline;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        #statusText {
+            margin-top: 10px;
+            font-style: italic;
+            color: #7f8c8d;
+        }
+
+        /* 图片容器 */
+        #imageContainer {
+            width: 90%;
+            max-width: 800px;
+            margin-top: 20px;
+        }
+
+        .page-image {
+            width: 100%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 10px;
+            border-radius: 4px;
+        }
+
+        .error {
+            color: #e74c3c;
+            background-color: #fadbd8;
+            padding: 10px;
+            border-radius: 4px;
+            width: 90%;
+            max-width: 600px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>PDF to Image Converter</h1>
+
+    <!-- 控制面板 -->
+    <div class="controls">
+        <div class="control-group">
+            <label for="scaleInput">渲染缩放 (Scale):</label>
+            <input type="number" id="scaleInput" value="2.0" step="0.1" min="0.5" max="5.0">
+        </div>
+        <div class="control-group">
+            <label for="outputMode">输出模式:</label>
+            <select id="outputMode">
+                <option value="multiple">按页生成多张图片</option>
+                <option value="single">合并为一张长图</option>
+            </select>
+        </div>
+        <button id="redrawButton">重新绘制</button>
+    </div>
+
+    <!-- 拖放区域 -->
+    <div class="drop-area" id="dropArea">
+        <p>将 PDF 文件拖放到此处 或 <span class="file-input-label">点击选择文件</span></p>
+        <input type="file" id="fileInput" accept=".pdf">
+        <p id="statusText"></p>
+    </div>
+
+    <!-- 图片展示区域 -->
+    <div id="imageContainer"></div>
+
+    <!-- 引入 pdf.js 库 - 使用 BootCDN -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <script>
+        // 设置 pdf.js worker 路径
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.bootcdn.net/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const dropArea = document.getElementById('dropArea');
+        const fileInput = document.getElementById('fileInput');
+        const statusText = document.getElementById('statusText');
+        const imageContainer = document.getElementById('imageContainer');
+        const scaleInput = document.getElementById('scaleInput');
+        const outputModeSelect = document.getElementById('outputMode');
+        const redrawButton = document.getElementById('redrawButton');
+
+        // 用于存储已解析的 PDF 对象
+        let cachedPdf;
+
+        // 防止浏览器默认拖拽行为
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, preventDefaults, false);
+            document.body.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        // 拖拽高亮效果
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight() {
+            dropArea.classList.add('highlight');
+        }
+
+        function unhighlight() {
+            dropArea.classList.remove('highlight');
+        }
+
+        // 处理文件拖拽放下事件
+        dropArea.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length) {
+                handleFiles(files[0]);
+            }
+        }
+
+        // 点击区域选择文件事件
+        dropArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // 文件输入框改变事件
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFiles(e.target.files[0]);
+            }
+        });
+
+        // 主要处理函数
+        function handleFiles(file) {
+            if (!file || file.type !== 'application/pdf') {
+                showError('请选择一个有效的 PDF 文件。');
+                return;
+            }
+
+            clearPreviousResults();
+            const scale = parseFloat(scaleInput.value) || 2.0;
+            statusText.textContent = `正在加载 PDF... (${file.name}), 渲染缩放：${scale}, 输出模式：${outputModeSelect.value === 'single' ? '单张长图' : '多张图片'}`;
+
+            const fileReader = new FileReader();
+
+            fileReader.onload = async function() {
+                try {
+                    // 直接解析并缓存 PDF 对象
+                    cachedPdf = await pdfjsLib.getDocument({ data: this.result }).promise;
+                    renderCachedPdf();
+                } catch (error) {
+                    console.error("加载 PDF 时出错:", error);
+                    showError(`加载 PDF 时出错：${error.message}`);
+                }
+            };
+
+            fileReader.onerror = function() {
+                showError('读取文件时发生错误。');
+            };
+
+            fileReader.readAsArrayBuffer(file);
+        }
+
+        // 渲染已缓存的 PDF
+        async function renderCachedPdf() {
+            if (!cachedPdf) {
+                showError('PDF 尚未加载！');
+                return;
+            }
+
+            try {
+                const scale = parseFloat(scaleInput.value) || 2.0;
+                statusText.textContent = `PDF 加载成功，共 ${cachedPdf.numPages} 页。正在渲染...`;
+
+                if (outputModeSelect.value === 'single') {
+                    await renderAsSingleImage(cachedPdf, scale);
+                } else {
+                    await renderAsMultipleImages(cachedPdf, scale);
+                }
+                
+                statusText.textContent = '渲染完成！';
+            } catch (error) {
+                console.error("渲染 PDF 时出错:", error);
+                showError(`渲染 PDF 时出错：${error.message}`);
+            }
+        }
+
+        // 渲染为多张独立的图片
+        async function renderAsMultipleImages(pdf, scale) {
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const viewport = page.getViewport({ scale });
+
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                const renderContext = {
+                    canvasContext: context,
+                    viewport: viewport
+                };
+                
+                await page.render(renderContext).promise;
+
+                const img = document.createElement('img');
+                img.src = canvas.toDataURL('image/png');
+                img.className = 'page-image';
+                img.alt = `Page ${i}`;
+                imageContainer.appendChild(img);
+            }
+        }
+
+        // 渲染为一张长图
+        async function renderAsSingleImage(pdf, scale) {
+            let totalHeight = 0;
+            const canvases = [];
+            const pageHeights = [];
+
+            // 第一步：渲染所有页面到临时 canvas，并计算总高度
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const viewport = page.getViewport({ scale });
+                
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+                
+                pageHeights.push(viewport.height);
+                totalHeight += viewport.height;
+
+                const renderContext = { canvasContext: context, viewport: viewport };
+                await page.render(renderContext).promise;
+
+                canvases.push(canvas);
+            }
+
+            // 第二步：创建一个最终的大 canvas，并将所有小 canvas 绘制上去
+            const finalCanvas = document.createElement('canvas');
+            const finalCtx = finalCanvas.getContext('2d');
+            
+            const maxWidth = canvases.length > 0 ? canvases[0].width : 0;
+            finalCanvas.width = maxWidth;
+            finalCanvas.height = totalHeight;
+
+            let currentY = 0;
+            for (let j = 0; j < canvases.length; j++) {
+                finalCtx.drawImage(canvases[j], 0, currentY);
+                currentY += pageHeights[j];
+            }
+
+            // 第三步：将最终的大 canvas 转换为图片并添加到页面
+            const img = document.createElement('img');
+            img.src = finalCanvas.toDataURL('image/png');
+            img.className = 'page-image';
+            img.alt = `Full Document`;
+            imageContainer.appendChild(img);
+        }
+
+        // 重新绘制按钮事件
+        redrawButton.addEventListener('click', () => {
+            if (!cachedPdf) {
+                showError('请先上传一个 PDF 文件！');
+                return;
+            }
+            const scale = parseFloat(scaleInput.value) || 2.0;
+            statusText.textContent = `根据新的设置重新渲染... 渲染缩放：${scale}, 输出模式：${outputModeSelect.value === 'single' ? '单张长图' : '多张图片'}`;
+            clearPreviousResults();
+            renderCachedPdf();
+        });
+
+        function showError(message) {
+            clearPreviousResults();
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error';
+            errorDiv.textContent = message;
+            dropArea.parentNode.insertBefore(errorDiv, dropArea.nextSibling);
+            statusText.textContent = '';
+        }
+
+        function clearPreviousResults() {
+            imageContainer.innerHTML = '';
+            const existingError = document.querySelector('.error');
+            if (existingError) existingError.remove();
+        }
+    </script>
+
+</body>
+</html>

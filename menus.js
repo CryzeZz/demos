@@ -213,6 +213,31 @@ var menus=[
             }
         ]
     },{
+		text:'企业微信',
+		attributes:{
+			url:'',
+		},
+		children:[
+			{
+				text:'应用消息发送',
+				attributes:{
+					url:'/filemgr/wxee/send'
+                }
+			},
+			{
+				text:'模板卡片消息更新',
+				attributes:{
+					url:'/filemgr/wxee/update'
+                }
+			},
+			{
+				text:'应用消息撤回',
+				attributes:{
+					url:'/filemgr/wxee/cancel'
+                }
+			}
+		]
+	},{
 		text:'微信订阅号',
 		attributes:{
 			url:'',

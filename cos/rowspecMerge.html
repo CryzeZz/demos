@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IRIS/SQL 字段信息合并工具</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f4f6f9; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        h2 { text-align: center; color: #2c3e50; margin-bottom: 20px; }
+        .input-group { display: flex; gap: 15px; margin-bottom: 15px; }
+        .input-box { flex: 1; display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 5px; color: #555; }
+        textarea { width: 100%; height: 120px; padding: 10px; border: 1px solid #ddd; border-radius: 4px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; box-sizing: border-box; }
+        button { display: block; width: 100%; padding: 12px; background-color: #3498db; color: #fff; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; margin-bottom: 20px; transition: background 0.3s; }
+        button:hover { background-color: #2980b9; }
+        .result-box textarea { background-color: #f9f9f9; border-color: #bdc3c7; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; font-family: Consolas, monospace; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; word-break: break-all; }
+        th { background-color: #3498db; color: white; text-align: center; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        tr:hover { background-color: #f1f1f1; }
+        .changed { background-color: #e8f8f5 !important; } /* 高亮有变化的行 */
+        .stats { font-size: 14px; color: #666; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>IRIS 字段定义合并工具</h2>
+    
+    <div class="input-group">
+        <div class="input-box">
+            <label for="sourceStr">待修改列信息 (第一行)</label>
+            <textarea id="sourceStr" placeholder="例如: ReportId:%String,DebtorNo:%String,PatientID..."></textarea>
+        </div>
+        <div class="input-box">
+            <label for="refStr">参考列信息 (第二行)</label>
+            <textarea id="refStr" placeholder="例如: ReportId:%String:报告ID,DebtorNo:%String:登记号..."></textarea>
+        </div>
+    </div>
+    
+    <button onclick="handleMerge()">🔄 执行合并与对比</button>
+    
+    <div class="input-box result-box">
+        <label for="resultStr">合并结果</label>
+        <textarea id="resultStr" readonly></textarea>
+    </div>
+
+    <hr style="border:0; border-top:1px solid #eee; margin: 20px 0;">
+    
+    <div class="stats" id="statsInfo"></div>
+    <table id="compareTable">
+        <thead>
+            <tr>
+                <th style="width: 60px;">序号</th>
+                <th style="width: 47%;">修改前</th>
+                <th style="width: 47%;">修改后</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    /**
+     * 核心合并函数
+     * @param {string} sourceStr 待修改列信息 (第一行)
+     * @param {string} refStr    参考列信息 (第二行)
+     * @returns {string} 合并后的字符串
+     */
+    function mergeFieldDefinitions(sourceStr, refStr) {
+        if (!sourceStr || !sourceStr.trim()) return "";
+
+        // 1. 处理参考字符串 (第二行)，建立字典索引
+        const refDict = {};
+        if (refStr && refStr.trim()) {
+            const refItems = refStr.split(',');
+            for (const item of refItems) {
+                const parts = item.split(':');
+                const key = parts[0]?.trim();
+                if (key) {
+                    refDict[key] = {
+                        type: parts[1] || "",
+                        desc: parts[2] || ""
+                    };
+                }
+            }
+        }
+
+        // 2. 处理待修改字符串 (第一行)
+        const sourceItems = sourceStr.split(',');
+        const resultItems = [];
+
+        for (const item of sourceItems) {
+            const parts = item.split(':');
+            const key = parts[0]?.trim();
+            
+            // 获取自身的 type 和 desc
+            let currentType = parts[1] || "";
+            let currentDesc = parts[2] || "";
+
+            // 3. 从字典中获取并补全
+            if (refDict[key]) {
+                if (!currentType && refDict[key].type) {
+                    currentType = refDict[key].type;
+                }
+                if (!currentDesc && refDict[key].desc) {
+                    currentDesc = refDict[key].desc;
+                }
+            }
+
+            // 4. 重新组装
+            let assembled = key;
+            if (currentType) {
+                assembled += `:${currentType}`;
+                if (currentDesc) {
+                    assembled += `:${currentDesc}`;
+                }
+            }
+            resultItems.push(assembled);
+        }
+
+        return resultItems.join(',');
+    }
+
+    /**
+     * 按钮点击事件处理
+     */
+    function handleMerge() {
+        const sourceStr = document.getElementById('sourceStr').value;
+        const refStr = document.getElementById('refStr').value;
+        
+        // 执行合并
+        const result = mergeFieldDefinitions(sourceStr, refStr);
+        document.getElementById('resultStr').value = result;
+
+        // 生成对比表格
+        generateTable(sourceStr, result);
+    }
+
+    /**
+     * 生成对比表格
+     */
+    function generateTable(sourceStr, resultStr) {
+        const tbody = document.querySelector('#compareTable tbody');
+        tbody.innerHTML = ''; // 清空旧数据
+        
+        const statsDiv = document.getElementById('statsInfo');
+        if (!sourceStr.trim()) {
+            statsDiv.innerText = "未输入待修改信息";
+            return;
+        }
+
+        const beforeArr = sourceStr.split(',');
+        const afterArr = resultStr.split(',');
+        
+        let changedCount = 0;
+        let html = '';
+
+        for (let i = 0; i < beforeArr.length; i++) {
+            const beforeVal = beforeArr[i] || "";
+            const afterVal = afterArr[i] || "";
+            const isChanged = beforeVal !== afterVal;
+            
+            if (isChanged) changedCount++;
+
+            html += `
+                <tr class="${isChanged ? 'changed' : ''}">
+                    <td style="text-align:center;">${i + 1}</td>
+                    <td>${beforeVal}</td>
+                    <td>${afterVal}</td>
+                </tr>
+            `;
+        }
+
+        tbody.innerHTML = html;
+        statsDiv.innerText = `共 ${beforeArr.length} 个字段，其中 ${changedCount} 个字段被更新/补充。`;
+    }
+</script>
+
+</body>
+</html>

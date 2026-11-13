@@ -164,6 +164,11 @@ var menus=[
                 attributes:{
                     url:'pdf/pdf2image.html'
                 }
+            },{
+                text:'rowspecMerge',
+                attributes:{
+                    url:'cos/rowspecMerge.html'
+                }
             }
         ]
     },{
